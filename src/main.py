@@ -337,6 +337,7 @@ class MainWindow(QMainWindow):
         self.chat_panel = ChatPanel()
         self.chat_panel.explanation_saved.connect(self.on_explanation_saved)
         self.chat_panel.collapsed_changed.connect(self.on_chat_collapsed)
+        self.chat_panel.paper_selected.connect(self.on_chat_paper_selected)
         self.right_splitter.addWidget(self.chat_panel)
 
         # Give chat panel more space (40% highlights, 60% chat)
@@ -453,7 +454,25 @@ class MainWindow(QMainWindow):
         """Handle file opened event"""
         self.side_panel.set_paper(self.pdf_viewer.paper_id)
         self.chat_panel.set_paper(self.pdf_viewer.paper_id)
+        # Also set the PDF path for text extraction
+        self.chat_panel.set_pdf_path(file_path)
         self.status_bar.showMessage(f"Opened: {file_path.split('/')[-1]}", 3000)
+
+    def on_chat_paper_selected(self, paper_id: int):
+        """Handle paper selection from chat panel dropdown"""
+        paper = PaperManager.get_paper(paper_id)
+        if paper and paper.get('file_path'):
+            file_path = paper.get('file_path')
+            if os.path.exists(file_path):
+                self.pdf_viewer.open_file(file_path)
+                self.switch_view(0)
+                self.status_bar.showMessage(f"Opened paper from chat: {paper.get('title', 'Unknown')[:50]}", 3000)
+            else:
+                QMessageBox.warning(self, "File Not Found",
+                    f"The PDF file was not found:\n{file_path}")
+        else:
+            QMessageBox.warning(self, "No File",
+                "This paper has no associated PDF file.")
 
     def open_paper_from_db(self, file_path: str):
         """Open a paper from database browser"""

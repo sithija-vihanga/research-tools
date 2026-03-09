@@ -1,6 +1,6 @@
 """
 Chat Panel for interacting with Claude about research papers
-Enhanced version with markdown support and better rendering
+Enhanced version with markdown support, better rendering, and direct paper access
 """
 
 import os
@@ -11,12 +11,19 @@ from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTextEdit,
     QPushButton, QScrollArea, QFrame, QMessageBox,
     QComboBox, QApplication, QSizePolicy, QMenu, QAction,
-    QTextBrowser, QSplitter, QToolButton
+    QTextBrowser, QSplitter, QToolButton, QGroupBox
 )
 from PyQt5.QtCore import Qt, pyqtSignal, QThread, QObject, QSize
 from PyQt5.QtGui import QFont, QTextCursor, QCursor, QIcon, QColor
 
 from database import PaperManager, HighlightManager, ScreenshotManager
+
+# PDF text extraction
+try:
+    import fitz  # PyMuPDF
+    HAS_FITZ = True
+except ImportError:
+    HAS_FITZ = False
 
 
 class ChatWorker(QObject):
@@ -298,10 +305,11 @@ class ChatMessage(QFrame):
 
 
 class ChatPanel(QWidget):
-    """Enhanced chat panel with collapsible design"""
+    """Enhanced chat panel with collapsible design and direct paper access"""
 
     explanation_saved = pyqtSignal(str, str)
     collapsed_changed = pyqtSignal(bool)
+    paper_selected = pyqtSignal(int)  # Emitted when user selects a paper from dropdown
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -309,12 +317,16 @@ class ChatPanel(QWidget):
         self.current_paper_data = None
         self.current_highlight_id = None
         self.current_screenshot_id = None
+        self.current_pdf_path = None
+        self.current_pdf_text = ""
+        self.all_papers = []
         self.chat_history = []
         self.worker = None
         self.thread = None
         self.is_collapsed = False
         self.setup_ui()
         self.check_claude_cli()
+        self.refresh_papers_list()
 
     def setup_ui(self):
         main_layout = QVBoxLayout(self)
@@ -387,32 +399,125 @@ class ChatPanel(QWidget):
             }
         """)
 
-        # Context indicator
-        self.context_frame = QFrame()
-        self.context_frame.setStyleSheet("""
+        # Paper selector section
+        paper_section = QFrame()
+        paper_section.setStyleSheet("""
             QFrame {
                 background-color: #1e293b;
                 border: 1px solid #334155;
                 border-radius: 8px;
             }
         """)
+        paper_section_layout = QVBoxLayout(paper_section)
+        paper_section_layout.setContentsMargins(12, 10, 12, 10)
+        paper_section_layout.setSpacing(8)
+
+        # Paper selector header
+        paper_header = QHBoxLayout()
+        paper_icon = QLabel("📚")
+        paper_icon.setStyleSheet("font-size: 16px; background: transparent;")
+        paper_header.addWidget(paper_icon)
+
+        paper_title = QLabel("Paper Context")
+        paper_title.setStyleSheet("""
+            color: #f1f5f9;
+            font-size: 13px;
+            font-weight: 600;
+            background: transparent;
+        """)
+        paper_header.addWidget(paper_title)
+        paper_header.addStretch()
+
+        refresh_btn = QPushButton("↻")
+        refresh_btn.setFixedSize(24, 24)
+        refresh_btn.setToolTip("Refresh papers list")
+        refresh_btn.setStyleSheet("""
+            QPushButton {
+                background-color: #334155;
+                color: #94a3b8;
+                border: none;
+                border-radius: 4px;
+                font-size: 14px;
+            }
+            QPushButton:hover {
+                background-color: #475569;
+                color: white;
+            }
+        """)
+        refresh_btn.clicked.connect(self.refresh_papers_list)
+        paper_header.addWidget(refresh_btn)
+
+        paper_section_layout.addLayout(paper_header)
+
+        # Paper dropdown selector
+        self.paper_selector = QComboBox()
+        self.paper_selector.setStyleSheet("""
+            QComboBox {
+                background-color: #0f172a;
+                color: #f1f5f9;
+                border: 1px solid #475569;
+                border-radius: 6px;
+                padding: 8px 12px;
+                font-size: 12px;
+                min-height: 20px;
+            }
+            QComboBox::drop-down {
+                border: none;
+                width: 24px;
+            }
+            QComboBox::down-arrow {
+                image: none;
+                border: none;
+            }
+            QComboBox QAbstractItemView {
+                background-color: #1e293b;
+                color: #f1f5f9;
+                selection-background-color: #3b82f6;
+                border: 1px solid #334155;
+                border-radius: 6px;
+                padding: 4px;
+            }
+        """)
+        self.paper_selector.currentIndexChanged.connect(self.on_paper_selector_changed)
+        paper_section_layout.addWidget(self.paper_selector)
+
+        # Current paper info
+        self.context_frame = QFrame()
+        self.context_frame.setStyleSheet("""
+            QFrame {
+                background-color: #0f172a;
+                border: 1px solid #334155;
+                border-radius: 6px;
+            }
+        """)
         context_layout = QHBoxLayout(self.context_frame)
-        context_layout.setContentsMargins(12, 8, 12, 8)
+        context_layout.setContentsMargins(10, 8, 10, 8)
 
         context_icon = QLabel("📄")
-        context_icon.setStyleSheet("font-size: 16px; background: transparent;")
+        context_icon.setStyleSheet("font-size: 14px; background: transparent;")
         context_layout.addWidget(context_icon)
 
         self.context_label = QLabel("No paper loaded")
         self.context_label.setStyleSheet("""
             color: #94a3b8;
-            font-size: 12px;
+            font-size: 11px;
             background: transparent;
         """)
         self.context_label.setWordWrap(True)
         context_layout.addWidget(self.context_label, 1)
 
-        content_layout.addWidget(self.context_frame)
+        paper_section_layout.addWidget(self.context_frame)
+
+        # PDF content indicator
+        self.pdf_content_label = QLabel("PDF: Not loaded")
+        self.pdf_content_label.setStyleSheet("""
+            color: #6b7280;
+            font-size: 10px;
+            background: transparent;
+        """)
+        paper_section_layout.addWidget(self.pdf_content_label)
+
+        content_layout.addWidget(paper_section)
 
         # Chat messages area
         self.chat_scroll = QScrollArea()
@@ -656,27 +761,49 @@ class ChatPanel(QWidget):
             self.current_paper_data = PaperManager.get_paper(paper_id)
             if self.current_paper_data:
                 title = self.current_paper_data.get('title', 'Unknown')
-                if len(title) > 50:
-                    title = title[:50] + "..."
-                self.context_label.setText(title)
-                self.context_label.setStyleSheet("color: #10b981; font-size: 12px; background: transparent;")
+                authors = self.current_paper_data.get('authors', 'Unknown')
+                if len(title) > 40:
+                    title = title[:37] + "..."
+                self.context_label.setText(f"{title}\nby {authors}")
+                self.context_label.setStyleSheet("color: #10b981; font-size: 11px; background: transparent;")
                 self.context_frame.setStyleSheet("""
                     QFrame {
                         background-color: #14532d;
                         border: 1px solid #166534;
-                        border-radius: 8px;
+                        border-radius: 6px;
                     }
                 """)
+
+                # Load PDF text if path available
+                pdf_path = self.current_paper_data.get('file_path')
+                if pdf_path:
+                    self.set_pdf_path(pdf_path)
+
+                # Update selector to match
+                self.paper_selector.blockSignals(True)
+                for i in range(self.paper_selector.count()):
+                    if self.paper_selector.itemData(i) == paper_id:
+                        self.paper_selector.setCurrentIndex(i)
+                        break
+                self.paper_selector.blockSignals(False)
         else:
             self.current_paper_data = None
+            self.current_pdf_text = ""
+            self.current_pdf_path = None
             self.context_label.setText("No paper loaded")
-            self.context_label.setStyleSheet("color: #94a3b8; font-size: 12px; background: transparent;")
+            self.context_label.setStyleSheet("color: #94a3b8; font-size: 11px; background: transparent;")
             self.context_frame.setStyleSheet("""
                 QFrame {
-                    background-color: #1e293b;
+                    background-color: #0f172a;
                     border: 1px solid #334155;
-                    border-radius: 8px;
+                    border-radius: 6px;
                 }
+            """)
+            self.pdf_content_label.setText("PDF: Not loaded")
+            self.pdf_content_label.setStyleSheet("""
+                color: #6b7280;
+                font-size: 10px;
+                background: transparent;
             """)
 
     def set_current_highlight(self, highlight_id: int):
@@ -688,14 +815,25 @@ class ChatPanel(QWidget):
         self.current_screenshot_id = screenshot_id
 
     def build_system_prompt(self):
-        """Build system prompt with paper context"""
+        """Build system prompt with paper context and full PDF content"""
         base_prompt = """You are an expert research assistant helping analyze academic papers.
 Provide clear, accurate, and insightful responses. Use markdown formatting for clarity.
 For mathematical expressions, use LaTeX notation with $ for inline and $$ for display math.
-Reference specific sections or page numbers when relevant."""
+Reference specific sections or page numbers when relevant.
+You have access to the full text of the current paper and can answer detailed questions about it."""
+
+        # Add list of all available papers
+        if self.all_papers:
+            base_prompt += f"\n\n=== AVAILABLE PAPERS IN DATABASE ({len(self.all_papers)}) ===\n"
+            for i, paper in enumerate(self.all_papers[:20], 1):  # Limit to 20 papers
+                title = paper.get('title', 'Unknown')[:80]
+                authors = paper.get('authors', 'Unknown')[:50]
+                base_prompt += f"{i}. \"{title}\" - {authors}\n"
+            if len(self.all_papers) > 20:
+                base_prompt += f"... and {len(self.all_papers) - 20} more papers\n"
 
         if self.current_paper_data:
-            paper_context = f"\n\n=== PAPER CONTEXT ===\n"
+            paper_context = f"\n\n=== CURRENT PAPER (SELECTED) ===\n"
             paper_context += f"Title: {self.current_paper_data.get('title', 'Unknown')}\n"
             paper_context += f"Authors: {self.current_paper_data.get('authors', 'Unknown')}\n"
 
@@ -707,6 +845,7 @@ Reference specific sections or page numbers when relevant."""
             if self.current_paper_data.get('suggestions'):
                 paper_context += f"\nResearcher Notes: {self.current_paper_data.get('suggestions')}\n"
 
+            # Add highlights
             if self.current_paper_id:
                 highlights = HighlightManager.get_highlights_by_paper(self.current_paper_id)
                 if highlights:
@@ -714,8 +853,16 @@ Reference specific sections or page numbers when relevant."""
                     for h in highlights[:15]:
                         cat = h.get('category', 'important')
                         page = h.get('page_number', 0) + 1
-                        text = h.get('highlighted_text', '')[:300]
+                        text = h.get('highlighted_text', '')[:500]
+                        explanation = h.get('explanation', '')
                         paper_context += f"\n[{cat.upper()}] (Page {page}):\n\"{text}\"\n"
+                        if explanation:
+                            paper_context += f"Explanation: {explanation[:200]}\n"
+
+            # Add full PDF text content
+            if self.current_pdf_text:
+                paper_context += f"\n\n=== FULL PAPER TEXT CONTENT ===\n"
+                paper_context += self.current_pdf_text
 
             return base_prompt + paper_context
 
@@ -826,3 +973,86 @@ Reference specific sections or page numbers when relevant."""
             item = self.chat_layout.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
+
+    def refresh_papers_list(self):
+        """Refresh the list of available papers from database"""
+        self.paper_selector.blockSignals(True)
+        self.paper_selector.clear()
+        self.paper_selector.addItem("Select a paper...", None)
+
+        self.all_papers = PaperManager.get_all_papers()
+
+        for paper in self.all_papers:
+            title = paper.get('title', 'Unknown')
+            if len(title) > 60:
+                title = title[:57] + "..."
+            paper_id = paper.get('id')
+            self.paper_selector.addItem(f"📄 {title}", paper_id)
+
+        # Re-select current paper if set
+        if self.current_paper_id:
+            for i in range(self.paper_selector.count()):
+                if self.paper_selector.itemData(i) == self.current_paper_id:
+                    self.paper_selector.setCurrentIndex(i)
+                    break
+
+        self.paper_selector.blockSignals(False)
+
+    def on_paper_selector_changed(self, index):
+        """Handle paper selection from dropdown"""
+        paper_id = self.paper_selector.itemData(index)
+        if paper_id and paper_id != self.current_paper_id:
+            self.set_paper(paper_id)
+            self.paper_selected.emit(paper_id)
+
+    def extract_pdf_text(self, pdf_path: str, max_pages: int = 30) -> str:
+        """Extract text content from PDF file"""
+        if not HAS_FITZ:
+            return "[PDF text extraction not available - install PyMuPDF]"
+
+        if not pdf_path or not os.path.exists(pdf_path):
+            return ""
+
+        try:
+            doc = fitz.open(pdf_path)
+            text_parts = []
+            total_pages = min(len(doc), max_pages)
+
+            for page_num in range(total_pages):
+                page = doc[page_num]
+                page_text = page.get_text("text")
+                if page_text.strip():
+                    text_parts.append(f"\n--- PAGE {page_num + 1} ---\n{page_text}")
+
+            doc.close()
+
+            full_text = "\n".join(text_parts)
+            # Limit to ~50k characters to avoid overwhelming context
+            if len(full_text) > 50000:
+                full_text = full_text[:50000] + "\n\n[... truncated for length ...]"
+
+            return full_text
+
+        except Exception as e:
+            return f"[Error extracting PDF text: {str(e)}]"
+
+    def set_pdf_path(self, pdf_path: str):
+        """Set the current PDF path and extract its text"""
+        self.current_pdf_path = pdf_path
+        if pdf_path and os.path.exists(pdf_path):
+            self.current_pdf_text = self.extract_pdf_text(pdf_path)
+            char_count = len(self.current_pdf_text)
+            self.pdf_content_label.setText(f"PDF: {char_count:,} chars loaded")
+            self.pdf_content_label.setStyleSheet("""
+                color: #10b981;
+                font-size: 10px;
+                background: transparent;
+            """)
+        else:
+            self.current_pdf_text = ""
+            self.pdf_content_label.setText("PDF: Not loaded")
+            self.pdf_content_label.setStyleSheet("""
+                color: #6b7280;
+                font-size: 10px;
+                background: transparent;
+            """)
