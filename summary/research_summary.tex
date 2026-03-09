@@ -1,0 +1,184 @@
+\documentclass[11pt,a4paper]{report}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{parskip}
+
+\geometry{margin=1in}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue}
+
+% Define colors for highlight categories
+\definecolor{highlyrelevant}{HTML}{2ECC71}
+\definecolor{contradicting}{HTML}{E74C3C}
+\definecolor{important}{HTML}{F1C40F}
+\definecolor{question}{HTML}{E91E63}
+\definecolor{reference}{HTML}{3498DB}
+\definecolor{methodology}{HTML}{9B59B6}
+
+% Custom highlight box
+\newtcolorbox{highlightbox}[2][]{
+    colback=#2!10,
+    colframe=#2,
+    coltitle=white,
+    fonttitle=\bfseries,
+    title=#1,
+    boxrule=1pt,
+    arc=3pt,
+    left=5pt,
+    right=5pt,
+    top=5pt,
+    bottom=5pt
+}
+
+% Chapter and section formatting
+\titleformat{\chapter}[display]
+    {\normalfont\huge\bfseries\color{blue!70!black}}
+    {\chaptertitlename\ \thechapter}{20pt}{\Huge}
+
+\titleformat{\section}
+    {\normalfont\Large\bfseries\color{blue!50!black}}
+    {\thesection}{1em}{}
+
+% Header/Footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\leftmark}
+\fancyhead[R]{Research Summary}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+
+\begin{document}
+
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+
+    {\Huge\bfseries Research Paper Summary\par}
+    \vspace{1cm}
+    {\Large Compiled Highlights and Notes\par}
+    \vspace{2cm}
+
+    {\large Compiled by: Sithija Vihanga Ranaraja\par}
+    \vspace{0.5cm}
+    {\large March 09, 2026\par}
+
+    \vfill
+
+    {\normalsize Generated automatically by Research Paper Reader\par}
+\end{titlepage}
+
+
+\tableofcontents
+\newpage
+
+
+\chapter{research\_summary.pdf}
+
+\section*{Paper Information}
+\begin{tabular}{ll}
+\toprule
+\textbf{Authors} &  \\
+\bottomrule
+\end{tabular}
+
+\newpage
+
+\chapter{s10569-007-9065-x.pdf}
+
+\section*{Paper Information}
+\begin{tabular}{ll}
+\toprule
+\textbf{Authors} &  \\
+\bottomrule
+\end{tabular}
+
+\section{Highlighted Sections}
+
+\subsection{Highly Relevant}
+\begin{highlightbox}[Page 2]{highlyrelevant}
+United States Air Force Space Command (AFSPC) in the Two-Line Element (TLE)
+catalog and are updated thanks to the observations performed by a network of 25
+sensors, both radars and optical, called the Space Surveillance Network (SSN). Radar
+is mainly used to track objects in Low and Medium Earth Orbit, while, above sev-
+\end{highlightbox}
+
+
+\subsection{Reference}
+\begin{highlightbox}[Page 2]{reference}
+g
+g
+)
+Short Arc (TSA),
+b li
+d
+b l
+\end{highlightbox}
+
+\section{Captured Figures}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.8\textwidth]{screenshot_2_6_20260309_082532.png}
+\caption{Admissibe regions
+ (Page 7)}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.8\textwidth]{screenshot_2_7_20260309_084205.png}
+\caption{Figure from Page 8}
+\end{figure}
+
+\newpage
+
+\chapter{Space Debris Detection and Positioning Technology Based on Multiple Star Trackers}
+
+\section*{Paper Information}
+\begin{tabular}{ll}
+\toprule
+\textbf{Authors} & Meiying Liu, Hu Wang, Hongwei Yi, Yaoke Xue, Desheng Wen, Feng Wang, Yang Shen and Yue Pan \\
+\bottomrule
+\end{tabular}
+
+\section{Captured Figures}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.8\textwidth]{screenshot_1_3_20260309_090804.png}
+\caption{Figure from Page 4}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.8\textwidth]{screenshot_1_8_20260309_091556.png}
+\caption{Figure from Page 9}
+\end{figure}
+
+\newpage
+\chapter{Summary Statistics}
+
+\section{Overview}
+\begin{tabular}{lr}
+\toprule
+\textbf{Total Papers} & 3 \\
+\textbf{Total Highlights} & 2 \\
+\textbf{Total Screenshots} & 4 \\
+\bottomrule
+\end{tabular}
+
+\section{Highlights by Category}
+\begin{tabular}{lr}
+\toprule
+\textbf{Reference} & 1 \\
+\textbf{Highly Relevant} & 1 \\
+\bottomrule
+\end{tabular}
+
+\end{document}
